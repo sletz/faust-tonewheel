@@ -25,7 +25,9 @@ const HANDS = [
   [0, ...bars("Upper", "888000000"), ...bars("Lower", "838000000"), ...bars("Pedal", "808000000"), ["Percussion", 1], ["Soft", 0], ["Fast", 1], ["Second", 0],
     ["Vibrato", 5], ["Vibrato Upper", 1], ["Vibrato Lower", 0], ["Overdrive", 0], ["Character", 0], ["Reverb", 0.1], ["Swell", 0.8], ["Split", 0], ["Transpose", 0], ...rotors(1)],
   [16, ...rotors(2)], [24, ...rotors(1)], [32, ["Upper 4", 3]], [34, ["Upper 4", 6], ["Upper 5", 2]],
-  [36, ...bars("Upper", "888866668"), ["Percussion", 0], ["Overdrive", 1], ...rotors(2)], [48, ...bars("Upper", "888888888"), ["Swell", 1]], [52, ...rotors(1)],
+  [36, ...bars("Upper", "888866668"), ["Percussion", 0], ["Overdrive", 1], ["Swell", 0.45], ...rotors(2)],
+  // All the drawbars and nine keys are too much for the tube: the last chord goes without it
+  [48, ...bars("Upper", "888888888"), ["Overdrive", 0], ["Swell", 0.35]], [52, ...rotors(1)],
 ];
 
 export function demo() {

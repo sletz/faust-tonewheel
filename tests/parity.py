@@ -117,6 +117,9 @@ CASES = {
     'filters: band pass, notch, all pass': (CHORD, {**PLAIN, 'Filter 1 Type': 3, 'Filter 2 Type': 4, 'Filter 3 Type': 5}, []),
     'filters: low pass, shelves': (CHORD, {**PLAIN, 'Filter 1 Type': 0, 'Filter 2 Type': 7, 'Filter 2 Gain': 6, 'Filter 3 Type': 8, 'Filter 3 Q': 0.5}, []),
     'everything, at 44100 Hz': (WIDE, {**STOPS, **FAST, 'Attack': 3, 'Character': 60, 'Reverb': 0.25, 'Second': 1}, []),
+    'full organ, driven': ([(0, k, .5, 1.8) for k in (36, 40, 43, 48, 52)] + [(1, k, .5, 1.8) for k in (16, 21, 26)] + [(2, 12, .5, 1.8)],
+                           {**{f'Upper {b + 1}': 8 for b in range(9)}, 'Lower 1': 8, 'Lower 2': 3, 'Lower 3': 8, 'Pedal 1': 8, 'Pedal 3': 8,
+                            'Vibrato': 5, 'Vibrato Upper': 1, 'Overdrive': 1, 'Swell': 1, 'Reverb': 0.1, **FAST}, []),
     'everything': (WIDE, {**STOPS, **FAST, 'Character': 60, 'Reverb': 0.25, 'Second': 1}, []),
 }
 

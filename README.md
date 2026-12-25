@@ -140,7 +140,7 @@ approximations, that `scripts/tap_jsfx.py` makes; then a chord that is held is c
 | The organ: keys, drawbars, clicks, crosstalk, percussion, scanner | 18 settings | under -125 dB |
 | The overdrive and the reverberation | 7 settings | under -120 dB |
 | The rotary speaker: speeds, inertia, place, filters | 12 settings | under -114 dB, and -92 dB when a brake stops a rotor |
-| Everything at once | at 44.1 and 48 kHz | -109 dB |
+| Everything at once | at 44.1 and 48 kHz, and a full organ that drives the overdrive hard | -107 dB |
 | The web page (WebAssembly) and the plugin (C++) | 8 seconds of music, with splits, programs and all the controllers | -93 dB, worst sample |
 | Against the JSFX as it is | the levels of the octaves of a chord, 3 settings | 0.25 dB |
 

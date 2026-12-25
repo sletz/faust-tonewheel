@@ -29,6 +29,7 @@ const { peak, last, rms } = play(organ, seconds, (t) => {
 });
 check(peak > 0.05 && peak < 1 && last < 1e-4, `the demo: ${seconds.toFixed(1)} s, ${notes} notes, peak ${db(peak)} dB, rms ${db(rms)} dB, end ${db(last)} dB, ${((performance.now() - t0) / seconds / 10).toFixed(0)} % of real time`);
 
+organ.change("Swell", 1);               // the programs do not say it, and the demo ends with another one
 const quiet = [];
 let loudest = [0, ""];
 PROGRAMS.forEach(([name], i) => {
