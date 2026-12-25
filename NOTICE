@@ -1,0 +1,43 @@
+Faust Tonewheel, a Faust port of Lord of the Rinks and setBfree
+https://github.com/sletz/faust-tonewheel
+
+Copyright (C) 2026 Stéphane Letz (GRAME), for the port and what it adds.
+For setBfree, the model of the instrument, https://github.com/pantherb/setBfree:
+Copyright (C) 2003-2004 Fredrik Kilander <fk@dsv.su.se>
+Copyright (C) 2008-2018 Robin Gareus <robin@gareus.org>
+Copyright (C) 2010 Ken Restivo <ken@restivo.org>
+Copyright (C) 2012 Will Panther <pantherb@setbfree.org>
+Copyright (C) 2026 chmaha, for Lord of the Rinks, the JSFX version of setBfree:
+https://github.com/chmaha/DSP-Ports-JSFX
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version (SPDX: GPL-3.0-or-later). It is distributed in the hope that it will be
+useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the file LICENSE, or
+https://www.gnu.org/licenses/.
+
+The port is a modified version of Lord of the Rinks 1.3 (the commit of
+reference/UPSTREAM_COMMIT), itself translated from setBfree, that is under the
+version 2 or later of the same license. It was made in December 2026: the signal
+processing rewritten in Faust (dsp/), the tables and the programs converted
+(dsp/tonewheeltables.lib, web/programs.js, plugin/programs.h), a new plugin
+(plugin/) and a new web page (web/).
+
+make parity downloads DSP-Ports-JSFX and ysfx (Apache License 2.0,
+https://github.com/JoepVanlier/ysfx) to run the original. Neither is in this
+repository, nor in the plugin.
+
+This project is not affiliated with the makers of the organs and of the speakers
+that it models, nor endorsed by them.
+
+The binaries of the plugin also contain:
+
+- iPlug2, Copyright (C) the iPlug 2 Developers (zlib-like license), with the
+  libraries it includes, among them NanoVG and MetalNanoVG (zlib), RtAudio and
+  RtMidi (MIT): https://github.com/iPlug2/iPlug2
+- the VST3 SDK, Copyright (C) Steinberg Media Technologies GmbH (MIT license).
+  VST is a trademark of Steinberg Media Technologies GmbH.
+- CLAP and clap-helpers, Copyright (C) Alexandre Bique (MIT license).
+- the Roboto font, Copyright (C) Google (Apache License 2.0).

@@ -1,0 +1,588 @@
+//################################# tonewheel.lib ######################################
+// A library that plays a tonewheel organ and its rotary speaker from a model of their parts: 91 wheels
+// that turn before magnets, the nine contacts of each key, the scanner of the vibrato, a tube amplifier
+// and a cabinet whose horn and drum turn. Its official prefix is `tw`.
+//
+// It is the Faust port of [Lord of the Rinks](https://github.com/chmaha/DSP-Ports-JSFX), the JSFX version
+// by chmaha of [setBfree](https://github.com/pantherb/setBfree) by Fredrik Kilander, Robin Gareus, Ken Restivo
+// and Will Panther. No recording is played.
+//
+// * **the wheels**: 91 sines, at the pitch that the gears of the motor give them. They are the same for all
+//   the keys: two notes that use a wheel share it;
+// * **the keys**: two manuals of 61 keys and 32 pedals. A key closes nine contacts, one for each drawbar, and
+//   they bounce: this is the click of the instrument;
+// * **the crosstalk**: a wheel is heard a little in the coil of the one beside it, and a wire in the next one;
+// * **the scanner**: a delay that moves, for the vibrato and the chorus;
+// * **the percussion**: a harmonic that fades while a key is down, and that is ready again when all are up;
+// * **the amplifier**: an overdrive whose supply sags, and a small reverberation;
+// * **the speaker**: a horn and a drum that turn, each with its own speed and its own inertia, heard by two
+//   microphones, straight and from the walls of the cabinet.
+//
+// The functions are in these sections:
+//
+// * [The organ](#the-organ): the wheels, the keys, the drawbars, the percussion, and the scanner.
+// * [The amplifier](#the-amplifier): the overdrive and the reverberation.
+// * [The rotary speaker](#the-rotary-speaker): the cabinet, and the moving delay that it is made of.
+//
+// | To | Use |
+// | --- | --- |
+// | play an organ, before its amplifier | `organ.sound` |
+// | turn its knobs, or change its wheels | `organ`, with its fields replaced |
+// | put any sound through its rotary speaker | `rotary.cabinet` |
+// | use another part alone | `scanner`, `overdrive`, `reverb`, `moving` |
+//
+// #### Structure of the instrument
+//
+// ![The stages of the instrument, from the keys to the two microphones](images/tonewheel-model.svg)
+//
+// The organ is one program for all its keys, and not a voice for each: all the wheels turn at once, and the more keys are down
+// the weaker each one is. Its keys are signals: buttons with the MIDI note of each key, for instance, as in `dsp/organ.dsp`.
+//
+// The library compiles with [faust-rs](https://github.com/grame-cncm/faust-rs) and with the C++ compiler of Faust, in single or
+// in double precision.
+//
+// #### Structure of the library
+//
+// ![The functions and the files of the library](images/tonewheel-library.svg)
+//########################################################################################
+
+declare name "Tonewheel organ library";
+declare author "Grame, after setBfree by Fredrik Kilander, Robin Gareus, Ken Restivo and Will Panther and its JSFX port by chmaha";
+declare copyright "Copyright (C) 2003-2004 Fredrik Kilander, 2008-2018 Robin Gareus, 2010 Ken Restivo, 2012 Will Panther (setBfree), 2026 chmaha (JSFX port), Grame (Faust port)";
+declare license "GPL-3.0-or-later";
+declare version "0.5.0";
+
+ma = library("maths.lib");
+ba = library("basics.lib");
+si = library("signals.lib");
+it = library("interpolators.lib");
+tt = library("tonewheeltables.lib");
+
+//****************************** Internal: time ******************************
+// The original computes 128 samples at a time: its keys and its rotors move at this pace, 2.7 ms at 48 kHz. Above 60 kHz the
+// port works as two or four organs at half or a quarter of the rate, one sample each in turn: the filters of the original,
+// made of samples, keep their sound.
+_ratio = int(max(1, min(4, ma.SR / 48000 + 0.5)));
+_fragment = 128 * _ratio;
+_clock = ba.period(_fragment);
+_tick = _clock == 0;
+_ramp = _clock / _fragment;        // from 0 to 1 during a fragment
+_held(x) = ba.sAndH(_tick, x);     // the value of x for the fragment
+_was(x) = ba.sAndH(_tick, x');     // and the one before, when x comes from _held
+_old(n) = @(n * _ratio);           // n samples of 48 kHz ago
+_again(f) = f ~ @(_ratio - 1);     // a feedback of one sample of 48 kHz
+_seconds(n) = n / 48000 * ma.SR;   // n samples of 48 kHz, in samples
+// A knob that somebody turns, without a click. It starts at its place, and not at 0
+_glide(ms, x) = loop ~ _ with { loop(y) = ba.if(1', y + (1 - ba.tau2pole(ms / 1000)) * (x - y), x); };
+
+_frac(x) = x - floor(x);
+_mix(a, b, t) = a + (b - a) * t;
+_nth(k, list) = ba.take(k + 1, list);
+_dot(list) = _ <: sum(k, outputs(list), _old(k) * _nth(k, list));
+_pick(list, i) = list : ba.selectn(outputs(list), int(i));
+// One turn of a sine for a phase from 0 to 1
+_sine(p) = it.interpolate_linear(x - int(x), at(0), at(1)) with {
+  x = p * 4096;
+  at(k) = rdtable(4097, sin(2 * ma.PI * ba.time / 4096), int(x) + k);
+};
+_turn(f) = f / ma.SR : (+ : _frac) ~ _;
+
+//****************************** Internal: the keys and the wheels ******************************
+// How far from the wheel of its key the sound of each drawbar is, in semitones
+_step(b) = _nth(b, (-12, 7, 0, 12, 19, 24, 28, 31, 36));
+// The wheel that key k of a manual plays for drawbar b: the ones that do not exist come from another octave
+_wheel(b, k) = n + 12 * (n < 13) - 12 * ((n > 91) + (n > 103)) with { n = k + 13 + _step(b); };
+// The resistance of each contact, in dB: a drawbar gets weaker or stronger along the keyboard
+_taper(0, k) = -10 + 3 * (k > 11) + 3.5 * ((k > 16) + (k > 23) + (k > 35) + (k > 47));
+_taper(1, k) = -3.5 + 3.5 * ((k > 14) + (k > 37) + (k > 49));
+_taper(2, k) = -7 + 3.5 * ((k > 16) + (k > 21) + (k > 36) + (k > 48));
+_taper(3, k) = -3.5 + 3.5 * ((k > 16) - (k > 38));
+_taper(4, k) = 7 - 3.5 * ((k > 13) + (k > 19) + (k > 39) + (k > 49));
+_taper(5, k) = 7 - 3.5 * ((k > 11) + (k > 14) + (k > 40) + (k > 53));
+_taper(6, k) = 3.5 - 3.5 * ((k > 13) + (k > 41) + (k > 49));
+_taper(7, k) = 0 - 3.5 * ((k > 42) + (k > 47));
+_taper(8, k) = 0 - 7 * (k > 42);
+// The nine filters of the cookbook of Robert Bristow-Johnson, as state variable filters. Their numbers glide from a setting to
+// the next one, and not the setting: there is no tangent to compute at each sample
+_filter(type, f, q, g) = tick ~ (_, _) : !, !, si.dot(3, (_glide(10, _pick((0, 1, 0, 0, 1, 1, 1, 1, A * A), type)),
+    _glide(10, _pick((0, -k, 1, k, -k, -2 * k, k * (A * A - 1), k * (A - 1), k * (1 - A) * A), type)), _glide(10, _pick((1, -1, 0, 0, 0, 0, 0, A * A - 1, 1 - A * A), type)))) with {
+  A = pow(10, g / 40);
+  k = 1 / (q * ba.if(type == 6, A, 1));
+  width = _glide(10, k);
+  w = _glide(10, tan(min(0.499, f / ma.SR) * ma.PI) * _pick((1, 1, 1, 1, 1, 1, 1, 1 / sqrt(A), sqrt(A)), type));
+  tick(s1, s2, x) = v1 + w * high, v2 + w * v1, x, v1, v2 with {
+    high = (x - (w + width) * s1 - s2) / (1 + w * (w + width));
+    v1 = w * high + s1;
+    v2 = w * v1 + s2;
+  };
+};
+
+//============================== The organ ===============================================
+// The wheels, what each key takes from them, and what the drawbars, the percussion and the scanner make of it.
+//========================================================================================
+
+//-----------------------------------`(tw.)organ`--------------------------------------------
+// The organ before its amplifier, as an environment. `organ.sound` plays it. Its other fields are the keys, the knobs and
+// the instrument: replace the ones to change between brackets.
+//
+// ![What a key takes from the wheels, the resistance of its contacts and their bounce](images/tonewheel-keys.svg)
+//
+// #### Usage
+//
+// ```
+// organ.sound : _
+// ```
+//
+// The keys and the drawbars are functions, that return a signal for a manual `m` (0 for the upper one, 1 for the lower one, 2 for
+// the pedals):
+//
+// | Field | |
+// | --- | --- |
+// | `down(m, k)` | over 0 while key `k` of a manual is down: 0 to 60, from C2 to C7 (MIDI 36 to 96), and 0 to 31 for the pedals (MIDI 24 to 55). The velocity is not heard. No key is down as long as this field is not replaced |
+// | `drawbar(m, b)` | 0 to 8: how far a drawbar is pulled, for `b` from 0 to 8: 16', 5 1/3', 8', 4', 2 2/3', 2', 1 3/5', 1 1/3', 1' |
+//
+// The knobs. A switch is on over 0:
+//
+// | Field | Value | |
+// | --- | --- | --- |
+// | `percussion`, `soft`, `fast`, `second` | switches | the percussion of the upper manual, that takes the place of its 1' drawbar; softer; that fades quickly; on the second harmonic and not on the third |
+// | `vibrato` | 0 to 5 | V1, C1, V2, C2, V3, C3: three depths of vibrato, and the same with the straight sound, for a chorus |
+// | `vibratoUpper`, `vibratoLower` | switches | the manuals that go through the scanner |
+// | `swell` | 0 to 1 | the pedal of the volume |
+//
+// The instrument:
+//
+// | Field | Default | |
+// | --- | --- | --- |
+// | `tuning` | 440 Hz | the pitch of the A of the 8' |
+// | `gears` | 0 | the gears of a 60 Hz motor (0) or of a 50 Hz motor (1), that are not quite in tune, or an equal temperament (2) |
+// | `compartment`, `strip`, `wiring` | 0.01 | the crosstalk, from 0 to 1: between two wheels that share a compartment, two wires side by side on the terminal strip, and two drawbars of a key |
+// | `attack`, `release` | 0, 3 | how a contact closes and opens: 0 it bounces, 1 it waits, then goes up in three samples, 2 along a cosine, 3 along a line |
+// | `click`, `clickOff` | 0.5, 0.25 | how much it bounces, from 0 to 1 |
+// | `clickShortest`, `clickLongest` | 0.36 and 1.81 ms | how long it bounces when it closes |
+// | `scannerRate` | 7.25 Hz | the turns of the scanner |
+// | `depth(n)` | 3, 6, 9 | the depths of the vibrato, for `n` from 0 to 2: how far the delay goes from its middle, in samples at 48 kHz |
+// | `fastDecay`, `slowDecay` | 0.3 and 1.5 s | the time that the percussion takes to fall by 60 dB |
+// | `normalLevel`, `softLevel`, `percussionLevel` | 1, 0.5012, 11 | its level, normal and soft, and what both are multiplied by |
+// | `frequency(w)` | | the pitch of a wheel, 1 to 91, in Hz |
+// | `contact(w)` | | which of the eight bounces, 0 to 7, the contacts of a wheel have |
+//
+// #### Test
+//
+// ```
+// tw = library("tonewheel.lib");
+// os = library("oscillators.lib");
+// organ_test = tw.organ[
+//   down(m, k) = (m == 0) & ((k == 24) | (k == 28) | (k == 31)) & (os.lf_pulsetrain(2, 0.5) > 0);
+//   drawbar(m, b) = 8 * (b < 4);
+// ].sound;
+// ```
+//
+// #### Example
+//
+// ```
+// tw = library("tonewheel.lib");
+// ba = library("basics.lib");
+// // One octave of the upper manual, with the keys of a MIDI keyboard
+// key(m, k) = playable((m == 0) & (k >= 24) & (k < 36), k);
+// playable(0, k) = 0;
+// playable(1, k) = button("h:keys/%n[midi:key %n]") with { n = k + 36; };
+// bar(m, b) = hslider("h:drawbars/%b[midi:ctrl %n]", 8 * (b < 3), 0, 8, 1) with { n = b + 70; };
+// process = tw.organ[
+//   down = key;
+//   drawbar = bar;
+//   percussion = checkbox("percussion");
+//   vibratoUpper = checkbox("vibrato");
+// ].sound : tw.rotary[
+//   horn = 1 + checkbox("fast");
+//   drum = 1 + checkbox("fast");
+// ].cabinet;
+// ```
+//--------------------------------------------------------------------------------------------
+declare organ license "GPL-3.0-or-later";
+organ = environment {
+  down(m, k) = 0;
+  drawbar(m, b) = 0;
+  percussion = 0;
+  soft = 0;
+  fast = 1;
+  second = 0;
+  vibrato = 4;
+  vibratoUpper = 0;
+  vibratoLower = 0;
+  swell = 1;
+
+  tuning = 440;
+  gears = 0;
+  compartment = 0.01;
+  strip = 0.01;
+  wiring = 0.01;
+  attack = 0;
+  release = 3;
+  click = 0.5;
+  clickOff = 0.25;
+  clickShortest = 8 / 22.05;
+  clickLongest = 40 / 22.05;
+  scannerRate = 7.25;
+  depth(n) = 3 * (n + 1);
+  fastDecay = 0.3;
+  slowDecay = 1.5;
+  normalLevel = 1;
+  softLevel = 0.5012;
+  percussionLevel = 11;
+
+  frequency(w) = _pick((geared(tt.driving60, tt.driven60, 20), geared(tt.driving50, tt.driven50, 25), equal), gears) with {
+    n = w - 1;
+    high = n > 83;
+    teeth = high * 192 + (1 - high) * 2 ^ (int(n / 12) + 1);
+    geared(driving, driven, turns) = turns * teeth * driving(n % 12 + 5 * high) / driven(n % 12 + 5 * high) * tuning / 440;
+    equal = tuning / 8 * 2 ^ ((w - 10) / 12);
+  };
+  contact(w) = w & 7;
+
+  // ---- What each wheel gives
+  key(m, k) = down(m, k) > 0;
+  // What the keys of a manual send to terminal t through drawbar b, pulled in full
+  pressed(m, b, 0) = 0.0;
+  pressed(m, b, t) = sum(j, 4, sent(m, t - 13 - _step(b) + 12 * (j - 1), j)) with {
+    sent(2, k, j) = when((j == 1) & (k >= 0) & (k < 32), 2, k, 0);
+    sent(m, k, j) = when((k >= 0) & (k < 61) & (_wheel(b, k) == t), m, k, _taper(b, k));
+    when(0, m, k, db) = 0.0;
+    when(1, m, k, db) = key(m, k) * ba.db2linear(db);
+  };
+  // The wires of the nine drawbars of a manual are beside each other: each contact hears the others a little
+  wired(level, b) = level(b) + wiring * sum(c, 9, (c != b) * level(c) / (abs(b - c) + (c == b)));
+  pulled(0, 8) = drawbar(0, 8) / 8 * (percussion == 0); // the contacts of the 1' are those of the percussion
+  pulled(m, b) = drawbar(m, b) / 8;
+  struck(b) = b == 4 - (second > 0);
+  manual(2, t) = sum(b, 9, pressed(2, b, t) * pulled(2, b));
+  manual(m, t) = sum(b, 9, pressed(m, b, t) * wired(pulled(m), b));
+  percussive(t) = sum(b, 9, pressed(0, b, t) * wired(struck, b));
+  touched(t) = sum(m, 3, sum(b, 9, pressed(m, b, t)));
+  // Wheel w is on terminal w, and a little on those of its neighbours
+  around(level, own, near, far, w) = own * level(w) + near * level(tt.compartment(w)) + far * sum(j, tt.neighbours, level(tt.neighbour(j, w)));
+  from(level, w) = around(level, 1 - compartment, compartment, strip, w);
+
+  toVibrato(w) = from(manual(0), w) * (vibratoUpper > 0) + from(manual(1), w) * (vibratoLower > 0);
+  toSwell(w) = from(manual(2), w) + from(manual(0), w) * (vibratoUpper == 0) + from(manual(1), w) * (vibratoLower == 0);
+  toPercussion(w) = from(percussive, w) * (percussion > 0);
+
+  // ---- The contacts: how a fragment goes from the levels of the one before to its own
+  number(m, k) = (m * 64 + k + 1) * (m * 64 + k + 1) * 7919 % 1048573 : int;
+  fingers = sum(k, 61, key(0, k) * number(0, k) + key(1, k) * number(1, k)) + sum(k, 32, key(2, k) * number(2, k));
+  moved = _held(fingers) <: _ != _was;
+  i = int(_clock / _ratio);
+  shape(model, noisy, c) = _pick((noisy, shelf, 0.5 - 0.5 * cos(ma.PI * i / 127), _ramp), model) with {
+    start = int(_nthOf(tt.starts, c)) % 71;
+    shelf = max(0, min(1, (i - start + 1) / 3));
+  };
+  _nthOf(table, c) = table, int(c) : rdtable;
+  bouncing(c, level, burst) = (raw + _ * (i > 0) : /(2)) ~ @(_ratio - 1) with {
+    start = _nthOf(tt.starts, c) % (128 - burst);
+    raw = ba.if(i < start, 0, ba.if(i < start + burst, 1 - level * tt.bounce(c, max(0, i - start)), 1));
+  };
+  fragmentsOf(ms) = ms / 1000 * ma.SR / _ratio;
+  shortest = int(max(0, min(126, fragmentsOf(clickShortest))));
+  longest = int(max(shortest + 1, min(127, ceil(fragmentsOf(clickLongest)))));
+  closing(c) = shape(attack, bouncing(c, click, shortest + _nthOf(tt.bursts, c) % (longest - shortest)), c);
+  opening(c) = shape(release, bouncing(c, clickOff, 8 + _nthOf(tt.bursts, c) % 32), c);
+
+  wheel(w) = par(lane, 3, level(lane) * turning) with {
+    on = _held(around(touched, 1, compartment > 0, strip > 0, w) > 0);
+    left = _was(on);
+    phase = frequency(w) / ma.SR * (on | left) : mem : (+ : _frac) ~ _;
+    turning = _sine(phase);
+    c = contact(w);
+    way = select2(on < left, select2(moved, _ramp, closing(c)), opening(c));
+    level(lane) = _mix(_was(now), now, way) with { now = _held(_nth(lane, (toSwell(w), toVibrato(w), toPercussion(w)))); };
+  };
+  // The sum of the 91 wheels: what goes straight to the swell, to the scanner and to the percussion
+  generator = par(w, 91, wheel(w + 1)) :> _, _, _;
+
+  // ---- The percussion
+  strike = loop ~ _ with {
+    loop(e) = ba.if(_tick & (_was(_held(sum(k, 61, key(0, k)))) == 0), percussionLevel * full, e * decay);
+    full = ba.if(soft > 0, softLevel, normalLevel);
+    decay = exp(log(0.001 / full) / (ma.SR * ba.if(fast > 0, fastDecay, slowDecay)));
+  };
+
+  // ---- The more keys, the weaker each one
+  crowded(n) = ba.db2linear(_pick((0, 0, -1.1598, -2.0291, -2.4987, -2.9952, -3.5218, -4.0823, -4.6815, -4.9975, -4.9998, -5 - (n - 11) * 4 / 116), min(n, 11)));
+  crowd = _held(crowded(sum(k, 61, key(0, k) + key(1, k)) + sum(k, 32, key(2, k))) - 1) <: _mix(_was, _, _ramp) + 1;
+
+  sound = generator : _, scanner(scannerRate, _pick((depth(0), depth(1), depth(2)), vibrato / 2), int(vibrato) % 2), (_ <: _old(1) - _ : *(strike)) :> *(crowd) * gain with {
+    gain = 0.07 * swell * ba.if(percussion > 0, ba.if(soft > 0, 1, 0.60512), 1) : si.smooth(1 - 156.825 / ma.SR);
+  };
+};
+
+
+//-----------------------------------`(tw.)scanner`--------------------------------------------
+// The scanner of the vibrato: a delay that gets longer and shorter, along a sine. The chorus adds the sound that goes in.
+//
+// #### Usage
+//
+// ```
+// _ : scanner(rate, depth, chorus) : _
+// ```
+//
+// Where:
+//
+// * `rate`: turns of the scanner, in Hz
+// * `depth`: how far the delay goes from its middle, from 0 to 24 samples at 48 kHz: 3, 6 and 9 in the organ
+// * `chorus`: over 0 to hear the straight sound too
+//
+// #### Test
+//
+// ```
+// tw = library("tonewheel.lib");
+// os = library("oscillators.lib");
+// scanner_test = os.osc(440) : tw.scanner(7.25, 9, 1);
+// ```
+//--------------------------------------------------------------------------------------------
+declare scanner license "GPL-3.0-or-later";
+scanner(rate, depth, chorus, x) = ba.if(chorus > 0, (x + late) * sqrt(0.5), late) with {
+  late = moving(256, _seconds(1 + _glide(5, depth) * (1 + _sine(rate / ma.SR : mem : (+ : _frac) ~ _))), x);
+};
+
+//============================== The amplifier ===========================================
+// What the organ goes through before its speaker.
+//========================================================================================
+
+//-----------------------------------`(tw.)overdrive`--------------------------------------------
+// The overdrive of the amplifier: a tube, whose curve is not the same up and down, between two filters. Its supply sags under a
+// loud sound, that is then bent sooner. A little of what it gives goes back to its input.
+//
+// #### Usage
+//
+// ```
+// _ : overdrive(character, input, output) : _
+// ```
+//
+// Where:
+//
+// * `character`: 0 to 127. The bass goes up to 32, then the overdrive gets fat, and grows to 127
+// * `input`: how much it is driven: 3.5675 in the organ
+// * `output`: its level: 0.8795 in the organ
+//
+// #### Test
+//
+// ```
+// tw = library("tonewheel.lib");
+// os = library("oscillators.lib");
+// overdrive_test = 0.2 * os.osc(220) : tw.overdrive(0, 3.5675, 0.8795);
+// ```
+//--------------------------------------------------------------------------------------------
+declare overdrive license "GPL-3.0-or-later";
+overdrive(character, input, output, x) = (drive ~ @(_ratio - 1)) : filtered : *(_glide(10, output)) with {
+  pushed = _glide(10, input) * x;
+  // The supply sags under a loud sound
+  bias = 0.5347 - 0.0094 * (abs(pushed) : _again(\(back, new).(0.991 * back + new)));
+  norm = 1 - 1 / (1 + bias * bias);
+  drive(back) = (pushed : _dot(tt.before)) + 0.6214 * back : lifted : bent : settled;
+  lifted(u) = u - (stored : _old(1)) with { stored = u : _again(\(back, new).(first * back + new)); };
+  bent(u) = ba.if(u < 0, rounded(u - bias) - 1 + norm, 1 - norm - rounded(u + bias)) with { rounded(v) = 1 / (1 + v * v); };
+  settled(v) = stored - (stored : _old(1)) with { stored = v : _again(\(back, new).(second * back + new)); };
+  far = 0.999;
+  close = 0.5821;
+  first = _glide(10, ba.if(character < 32, close, _mix(close, far, min(1, (character - 32) / 31))));
+  second = _glide(10, ba.if(character < 32, _mix(far, close, character / 31), _mix(close, far, max(0, (character - 64) / 63))));
+  filtered = _ <: _old(16) * _nth(0, tt.after), sum(j, 8, (_old(15 - 2 * j) + _old(17 + 2 * j)) * _nth(j + 1, tt.after)) :> _;
+};
+
+//-----------------------------------`(tw.)reverb`--------------------------------------------
+// The reverberation of the organ, in mono, before the speaker: four combs side by side, then three all-pass filters, as Schroeder
+// made them.
+//
+// #### Usage
+//
+// ```
+// _ : reverb(mix, input) : _
+// ```
+//
+// Where:
+//
+// * `mix`: from 0, the sound as it is, to 1, the reverberation alone
+// * `input`: what goes into it: 0.1 in the organ
+//
+// #### Test
+//
+// ```
+// tw = library("tonewheel.lib");
+// os = library("oscillators.lib");
+// reverb_test = os.osc(440) * (os.lf_pulsetrain(2, 0.1) > 0) : tw.reverb(0.3, 0.1);
+// ```
+//--------------------------------------------------------------------------------------------
+declare reverb license "GPL-3.0-or-later";
+reverb(mix, input, x) = _mix(x, late, _glide(10, mix)) with {
+  late = (x * _glide(10, input) + _ * -0.015 : rooms) ~ _ : *(0.5) : _again(\(back, new).(new + 0.5 * back));
+  rooms = _ <: sum(i, 4, comb(length(_nth(i, (2999, 2331, 1893, 1097))))) : seq(i, 3, diffuser(length(_nth(i, (1051, 337, 113)))));
+  length(n) = min(1 << 15, (int(n * ma.SR / 22050 + 0.01) | 1) + 1);   // 0.01: the same in single precision
+  comb(n) = (+ ~ (@(n - 1) : *(sqrt(0.5)))) : @(n);
+  diffuser(n, y) = kept - y with { kept = (\(back).((y + back) * sqrt(0.5)) ~ @(n - 1)) : @(n); };
+};
+
+//============================== The rotary speaker ======================================
+// A cabinet with two rotors: a horn for the treble, over a drum for the bass.
+//========================================================================================
+
+//-----------------------------------`(tw.)moving`--------------------------------------------
+// The delay of a source that moves: each sample arrives after its own delay. The sound is higher when the delay gets shorter and
+// lower when it gets longer, and it is a little louder or weaker too.
+//
+// A delay line that is read at a place that moves (`de.fdelay`) does not do this: it takes the delay of the
+// time when the sound arrives, and here it is the one of the time when it left.
+//
+// #### Usage
+//
+// ```
+// _ : moving(n, d) : _
+// ```
+//
+// Where:
+//
+// * `n`: the longest delay, in samples, a constant numerical expression
+// * `d`: the delay of the sound that leaves now, in samples, from 1 to `n - 2`. It can move by a tenth of a sample at each sample
+//
+// #### Test
+//
+// ```
+// tw = library("tonewheel.lib");
+// os = library("oscillators.lib");
+// moving_test = os.osc(440) : tw.moving(1024, 300 + 100 * os.osc(5));
+// ```
+//--------------------------------------------------------------------------------------------
+declare moving license "GPL-3.0-or-later";
+moving(n, d, x) = sum(k, 3, heard(near + k - 1)) with {
+  at(k) = int(max(0, min(n - 1, k)));
+  guess = d / max(0.5, 1 + d - d');  // where the sound that arrives now left from, if the speed has not changed since
+  near = rint(d @ at(rint(d @ at(rint(guess)))));
+  heard(k) = (x @ at(k)) * max(0, 1 - abs(at(k) - (d @ at(k))));
+};
+
+//-----------------------------------`(tw.)rotary`--------------------------------------------
+// The rotary speaker, as an environment. `rotary.cabinet` puts a sound through it. Its other fields are the speeds of its rotors
+// and the instrument: replace the ones to change between brackets.
+//
+// The sound that leaves the mouth of the horn is not the same in all directions, and its way to a microphone changes while the
+// horn turns: both the timbre and the pitch move. Each microphone hears it three times, straight and from two walls.
+//
+// ![The cabinet from above, how the horn radiates, and the speeds of the rotors](images/tonewheel-rotary.svg)
+//
+// #### Usage
+//
+// ```
+// _ : rotary.cabinet : _, _
+// ```
+//
+// | Field | Default | |
+// | --- | --- | --- |
+// | `horn`, `drum` | 1 | the speed that a rotor goes to: 0 it stops, 1 slow, 2 fast |
+// | `hornSlow`, `hornFast`, `drumSlow`, `drumFast` | 40.32, 423.36, 36, 357.3 | turns per minute |
+// | `hornFaster`, `hornSlower`, `drumFaster`, `drumSlower` | 0.161, 0.321, 4.127, 1.371 | the time constants of a rotor that speeds up or slows down, in seconds |
+// | `hornBrake`, `drumBrake` | 0 | over 0, the place where a rotor stops, up to 1 for a turn. At 0 it stops anywhere |
+// | `hornLevel`, `leak` | 0.7, 0.15 | the level of the horn, and what of it is heard straight from the box |
+// | `hornWidth`, `drumWidth` | 0 | 0 the two microphones are apart. Towards 1, the left one hears what the right one does; towards -1, the right one what the left one does |
+// | `hornRadius`, `drumRadius` | 19.2 and 22 cm | how far from its axis the sound leaves a rotor |
+// | `distance`, `angle` | 42 cm, 180 | how far the microphones are from the axis, and the angle between those of the horn, up to 180 degrees |
+// | `hornSide`, `hornHeight` | 0 cm | where the horn is, off the middle |
+// | `drumFilter`, `hornFilter1`, `hornFilter2` | | the filters of the drum and of the horn: four numbers, the type, the frequency in Hz, the Q and the gain in dB. The types are 0 low pass, 1 high pass, 2 and 3 band pass with a steady skirt or a steady peak, 4 notch, 5 all pass, 6 peak, 7 low shelf, 8 high shelf |
+//
+// `hornAngle` and `drumAngle` are the angles of the rotors, from 0 to 1, to show them.
+//
+// #### Test
+//
+// ```
+// tw = library("tonewheel.lib");
+// os = library("oscillators.lib");
+// rotary_test = os.sawtooth(220) * 0.2 : tw.rotary[horn = 2; drum = 2;].cabinet;
+// ```
+//
+// #### Example
+//
+// ```
+// tw = library("tonewheel.lib");
+// speed = nentry("speed[style:menu{'stop':0;'slow':1;'fast':2}]", 1, 0, 2, 1);
+// process = + : tw.rotary[horn = speed; drum = speed; distance = hslider("distance[unit:cm]", 42, 20, 100, 1);].cabinet;
+// ```
+//--------------------------------------------------------------------------------------------
+declare rotary license "GPL-3.0-or-later";
+rotary = environment {
+  horn = 1;
+  drum = 1;
+  hornSlow = 40.32;
+  hornFast = 423.36;
+  drumSlow = 36;
+  drumFast = 357.3;
+  hornFaster = 0.161;
+  hornSlower = 0.321;
+  drumFaster = 4.127;
+  drumSlower = 1.371;
+  hornBrake = 0;
+  drumBrake = 0;
+
+  hornLevel = 0.7;
+  leak = 0.15;
+  hornWidth = 0;
+  drumWidth = 0;
+  hornRadius = 19.2;
+  drumRadius = 22;
+  distance = 42;
+  hornSide = 0;
+  hornHeight = 0;
+  angle = 180;
+  drumFilter = (8, 811.9695, 1.6016, -38.9291);
+  hornFilter1 = (0, 4500, 2.7456, -30);
+  hornFilter2 = (7, 300, 1, -30);
+
+  turns = 16384;                   // the places of the original around a turn
+  // The angle of a rotor, from 0 to 1. A rotor with a brake stops at a place, that it reaches slowly.
+  // It moves in one step for each fragment, and along a line inside: small steps would lose its speed in single precision.
+  rotor(speed, slow, fast, faster, slower, brake, stop, held, limit) = turn ~ (_, _, _) : !, !, !, _ with {
+    perMinute(x) = x / 60 / ma.SR;
+    target = perMinute(_pick((0, slow, fast), speed));
+    turn(kept, moving, before) = ba.if(_tick, next, kept), ba.if(_tick, driven, moving), ba.if(_tick, now, before), now with {
+      now = _frac(before + moving * ba.if(_tick, _fragment, _clock));
+      ahead = _frac(1 + stop - now) / _fragment;
+      there = abs(now - stop) < 2 / turns;
+      braking = (brake > 0) & (target == 0) & (kept > 0) & (kept < perMinute(held));
+      eased = kept + (1 - exp(0 - _fragment / ma.SR / ba.if(kept < target, faster, slower))) * (target - kept);
+      slowed = ba.if(there, 0, ba.if(kept > ahead, ahead, max(kept, perMinute(3))));
+      moved = ba.if(braking, slowed, eased);
+      next = ba.if((kept == target) | (abs(target - moved) < perMinute(0.05)), target, moved);
+      driven = ba.if((brake > 0) & (next == 0) & (target == 0) & (there == 0), min(ahead, perMinute(limit)), next);
+    };
+  };
+  hornAngle = rotor(horn, hornSlow, hornFast, hornFaster, hornSlower, hornBrake, _frac(1.25 - hornBrake), 10, 60);
+  drumAngle = rotor(drum, drumSlow, drumFast, drumFaster, drumSlower, drumBrake, _frac(0.75 + drumBrake), 8, 100);
+
+  // The way from the mouth of a rotor to the microphone, in samples, for an angle from 0 to 1
+  samples(cm) = _glide(50, cm / 100 / 340 * ma.SR);
+  way(radius, height, p) = sqrt(max(0, m * m + z * z + r * r - 2 * r * sqrt(m * m + z * z) * _sine(_frac(p + 0.25 + atan2(z, m) / (2 * ma.PI) + 1)))) with {
+    m = samples(distance);
+    z = samples(height);
+    r = samples(radius);
+  };
+  // Six ways out of the cabinet for each rotor, that the walls make longer: three to the left, three to the right
+  phase(i) = _nth(i, (0, 8192, 5461, 13653, 2730, 10922)) / turns;
+  longer(i, list, radius) = _nth(i, list) * ma.SR / 22100 + samples(radius) + _ratio;
+  LONGEST = 4096;
+  backwards(p) = 0 - p - 1 / turns;
+  isBack(i) = (i == 1) | (i == 2) | (i == 5);
+
+  hornWay(i, x) = moving(LONGEST, longer(i, (12, 18, 53, 50, 106, 116), hornRadius) + ba.if(isBack(i), way(hornRadius, hornHeight, backwards(p)) - samples(hornSide), way(hornRadius, hornHeight, p) + samples(hornSide)), radiated) with {
+    p = hornAngle + phase(i) + select2(i % 2, 0, 1) + select2(i % 2, 1, -1) * (1 - _glide(50, angle) / 180) / 4;
+    place = int(rint(p * turns)) & (turns - 1);
+    heard = select2(isBack(i), turns - 1 - place, place);
+    radiated = x <: sum(k, 5, _old(k) * tt.radiation(k, heard));
+  };
+  drumWay(i, x) = moving(LONGEST, longer(i, (36, 39, 79, 86, 123, 116), drumRadius) + way(drumRadius, 0, ba.if(isBack(i), backwards(p), p)), x) with { p = drumAngle + phase(i); };
+  // Each wall gives back less of the sound, and less of its treble
+  wall = _ <: 0.4 * (_ + _old(1));
+  walls(outOf) = _ <: outOf(0), outOf(1), (wall <: outOf(2), outOf(3), (wall <: outOf(4), outOf(5))) :> _, _;
+
+  filter(list) = _filter(at(0), at(1), at(2), at(3)) with { at(k) = list : ba.selector(k, 4); };
+  placed(width, l, r) = l * part(1 - right) + r * part(right), l * part(left) + r * part(1 - left) with { right = max(0, width); left = max(0, 0 - width); part(x) = _glide(10, sqrt(x)); };
+  hornSound = filter(hornFilter1) : filter(hornFilter2) <: (walls(hornWay) : par(c, 2, *(_glide(10, hornLevel)))), (*(_glide(10, leak * hornLevel)) <: _, _) :> placed(hornWidth);
+  drumSound = walls(drumWay) : par(c, 2, filter(drumFilter)) : placed(drumWidth);
+  cabinet = _ <: hornSound, drumSound :> _, _;
+};

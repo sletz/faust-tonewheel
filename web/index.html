@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#17120e">
+<meta name="description" content="A tonewheel organ and its rotary speaker, played in the browser: the Faust port of setBfree and of its JSFX port Lord of the Rinks.">
+<title>Faust Tonewheel</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='8' fill='%2317120e'/%3E%3Cpath d='M11 6v15M20 6v24M29 6v10' stroke='%238a7358' stroke-width='3'/%3E%3Cpath d='M11 21v5' stroke='%237b4a2b' stroke-width='8'/%3E%3Cpath d='M20 29v5' stroke='%23f3ead9' stroke-width='8'/%3E%3Cpath d='M29 15v5' stroke='%23e39b2e' stroke-width='8'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Faust Tonewheel <small>version 0.5.0</small></h1>
+  <span id="status" role="status">Audio is off</span>
+  <a id="source" href="https://github.com/sletz/faust-tonewheel">GitHub</a>
+  <button id="audio" class="lit">Start audio</button>
+</header>
+<main>
+  <section id="console">
+    <div id="top">
+      <figure>
+        <canvas id="rotors" aria-label="The horn and the drum of the speaker, from above, between their two microphones"></canvas>
+        <div class="choice" id="speed" role="radiogroup" aria-label="Rotors"></div>
+      </figure>
+      <div id="side">
+        <div id="library">
+          <button id="previous" aria-label="Previous program">◀</button><select id="program" aria-label="Program"><option value="0">Programs…</option></select><button id="next" aria-label="Next program">▶</button>
+          <label>Split <select id="split"><option value="0">None</option><option value="1">Lower / Upper</option><option value="2">Pedals / Lower / Upper</option><option value="3">Pedals / Upper</option></select></label>
+          <label>Transpose <input id="transpose" type="number" min="-24" max="24" step="1" value="0"></label>
+        </div>
+        <div id="stops">
+          <fieldset id="percussion"><legend>Percussion</legend></fieldset>
+          <fieldset id="vibrato"><legend>Vibrato and chorus</legend></fieldset>
+          <fieldset id="amplifier"><legend>Amplifier</legend></fieldset>
+        </div>
+      </div>
+    </div>
+    <div id="bars"></div>
+  </section>
+  <section class="keys" id="upper" aria-label="Upper manual"></section>
+  <section class="keys" id="lower" aria-label="Lower manual"></section>
+  <section class="keys" id="pedals" aria-label="Pedals"></section>
+  <nav>
+    <button id="demo" aria-pressed="false">Demo</button>
+    <button id="midi" aria-pressed="false" title="Plays from a MIDI keyboard">MIDI</button>
+    <button id="reset" title="Every control back to its first place">Reset</button>
+    <button id="panic" title="All keys up (Escape)">Panic</button>
+  </nav>
+  <details id="setup"><summary>Inside the instrument</summary><div id="setup-tabs" class="choice" role="tablist" aria-label="Parts of the instrument"></div><div id="setup-knobs"></div></details>
+</main>
+<footer>
+  <p>Computer keyboard (by position): the upper manual on the row <kbd>Q W E R T Y U I O P</kbd> with the digits for its black keys, the lower manual on the row <kbd>Z X C V B N M</kbd> with <kbd>S D G H J</kbd>, both an octave away with <kbd>←</kbd> <kbd>→</kbd>, and <kbd>space</kbd> to change the speed of the rotors. A <strong>MIDI</strong> keyboard plays the upper manual on the channel 1, the lower one on the channel 2 and the pedals on the channel 3; its controllers 70 to 78 are the drawbars, its modulation wheel and its pedal turn the rotors, 11 is the swell.</p>
+  <p>A drawbar is pulled out downwards: from the left 16', 5⅓', 8', 4', 2⅔', 2', 1⅗', 1⅓' and 1'. The percussion strikes once, until all the keys of the upper manual are up. A double click puts a control back to its first place.</p>
+  <p>Nothing is sampled: 91 wheels turn before their magnets, each key closes nine contacts that bounce, a scanner makes the vibrato, a tube amplifier bends the sound, and two rotors throw it round the cabinet. The DSP is <a href="https://faust.grame.fr">Faust</a> compiled to WebAssembly by faust-rs, a port of <a href="https://github.com/pantherb/setBfree">setBfree</a> by Fredrik Kilander, Robin Gareus, Ken Restivo and Will Panther, and of its JSFX version, Lord of the Rinks, in <a href="https://github.com/chmaha/DSP-Ports-JSFX">DSP-Ports-JSFX</a> by chmaha (GPL-3.0 or later). It is not affiliated with the makers of the instruments that it models. The sources, the library and the plugin are on <a href="https://github.com/sletz/faust-tonewheel">GitHub</a>.</p>
+</footer>
+<script type="module" src="app.js"></script>
+</body>
+</html>

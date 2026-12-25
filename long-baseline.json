@@ -1,0 +1,8 @@
+{
+ "console": {
+  "kinds": [
+   "drift"
+  ],
+  "reason": "In single precision the phase of each wheel drifts by a fraction of a turn in a minute, and the beats between the wheels do not come at the same time. The page and the plugin compute in double precision."
+ }
+}
