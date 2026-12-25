@@ -77,6 +77,7 @@ _glide(ms, x) = loop ~ _ with { loop(y) = ba.if(1', y + (1 - ba.tau2pole(ms / 10
 
 _frac(x) = x - floor(x);
 _mix(a, b, t) = a + (b - a) * t;
+// The place k of a list; a finite impulse response, whose coefficients are a list; a value of a list chosen while the program runs
 _nth(k, list) = ba.take(k + 1, list);
 _dot(list) = _ <: sum(k, outputs(list), _old(k) * _nth(k, list));
 _pick(list, i) = list : ba.selectn(outputs(list), int(i));
@@ -85,6 +86,7 @@ _sine(p) = it.interpolate_linear(x - int(x), at(0), at(1)) with {
   x = p * 4096;
   at(k) = rdtable(4097, sin(2 * ma.PI * ba.time / 4096), int(x) + k);
 };
+// A phase that turns f times in a second
 _turn(f) = f / ma.SR : (+ : _frac) ~ _;
 
 //****************************** Internal: the keys and the wheels ******************************
@@ -108,6 +110,8 @@ _filter(type, f, q, g) = tick ~ (_, _) : !, !, si.dot(3, (_glide(10, _pick((0, 1
     _glide(10, _pick((0, -k, 1, k, -k, -2 * k, k * (A * A - 1), k * (A - 1), k * (1 - A) * A), type)), _glide(10, _pick((1, -1, 0, 0, 0, 0, 0, A * A - 1, 1 - A * A), type)))) with {
   A = pow(10, g / 40);
   k = 1 / (q * ba.if(type == 6, A, 1));
+  // k: one over the Q; w: the frequency, as the tangent that the bilinear transform wants. The output is a sum of x, of the band pass v1
+  // and of the low pass v2, whose three factors, in the lists above, make each of the nine types.
   width = _glide(10, k);
   w = _glide(10, tan(min(0.499, f / ma.SR) * ma.PI) * _pick((1, 1, 1, 1, 1, 1, 1, 1 / sqrt(A), sqrt(A)), type));
   tick(s1, s2, x) = v1 + w * high, v2 + w * v1, x, v1, v2 with {
@@ -201,6 +205,7 @@ _filter(type, f, q, g) = tick ~ (_, _) : !, !, si.dot(3, (_glide(10, _pick((0, 1
 //--------------------------------------------------------------------------------------------
 declare organ license "GPL-3.0-or-later";
 organ = environment {
+  // The keys and the knobs: m is 0 for the upper manual, 1 for the lower one, 2 for the pedals. See the tables above.
   down(m, k) = 0;
   drawbar(m, b) = 0;
   percussion = 0;
@@ -212,17 +217,20 @@ organ = environment {
   vibratoLower = 0;
   swell = 1;
 
+  // The instrument: Hz, a choice, then parts of 1
   tuning = 440;
   gears = 0;
   compartment = 0.01;
   strip = 0.01;
   wiring = 0.01;
+  // The contacts: two choices, two parts of 1, then ms
   attack = 0;
   release = 3;
   click = 0.5;
   clickOff = 0.25;
   clickShortest = 8 / 22.05;
   clickLongest = 40 / 22.05;
+  // Hz, samples of 48 kHz, s, s, then ratios
   scannerRate = 7.25;
   depth(n) = 3 * (n + 1);
   fastDecay = 0.3;
@@ -232,6 +240,8 @@ organ = environment {
   percussionLevel = 11;
 
   frequency(w) = _pick((geared(tt.driving60, tt.driven60, 20), geared(tt.driving50, tt.driven50, 25), equal), gears) with {
+    // The motor turns 20 or 25 times in a second. Twelve pairs of gears make the notes of an octave; a wheel has 2, 4, 8... teeth, from an
+    // octave to the next one, and the seven highest ones have 192.
     n = w - 1;
     high = n > 83;
     teeth = high * 192 + (1 - high) * 2 ^ (int(n / 12) + 1);
@@ -242,7 +252,9 @@ organ = environment {
 
   // ---- What each wheel gives
   key(m, k) = down(m, k) > 0;
-  // What the keys of a manual send to terminal t through drawbar b, pulled in full
+  // What the keys of a manual send to terminal t through drawbar b, pulled in full. Four keys at most reach it: the one whose wheel it is,
+  // and those an octave below, one and two above, where the wheels do not exist and the octave is folded. The pedals have no folding.
+  // `when` takes the tests that are known by the compiler: only the keys that count are in the program.
   pressed(m, b, 0) = 0.0;
   pressed(m, b, t) = sum(j, 4, sent(m, t - 13 - _step(b) + 12 * (j - 1), j)) with {
     sent(2, k, j) = when((j == 1) & (k >= 0) & (k < 32), 2, k, 0);
@@ -267,17 +279,21 @@ organ = environment {
   toSwell(w) = from(manual(2), w) + from(manual(0), w) * (vibratoUpper == 0) + from(manual(1), w) * (vibratoLower == 0);
   toPercussion(w) = from(percussive, w) * (percussion > 0);
 
-  // ---- The contacts: how a fragment goes from the levels of the one before to its own
+  // ---- The contacts: how a fragment goes from the levels of the one before to its own, by `way`, from 0 to 1
+  // Each key has a number that looks drawn at random: when their sum changes, another set of keys is down.
   number(m, k) = (m * 64 + k + 1) * (m * 64 + k + 1) * 7919 % 1048573 : int;
   fingers = sum(k, 61, key(0, k) * number(0, k) + key(1, k) * number(1, k)) + sum(k, 32, key(2, k) * number(2, k));
   moved = _held(fingers) <: _ != _was;
   i = int(_clock / _ratio);
+  // the four ways of `attack` and `release`: it bounces, a step in three samples, a cosine, a line
   shape(model, noisy, c) = _pick((noisy, shelf, 0.5 - 0.5 * cos(ma.PI * i / 127), _ramp), model) with {
     start = int(_nthOf(tt.starts, c)) % 71;
     shelf = max(0, min(1, (i - start + 1) / 3));
   };
   _nthOf(table, c) = table, int(c) : rdtable;
   bouncing(c, level, burst) = (raw + _ * (i > 0) : /(2)) ~ @(_ratio - 1) with {
+    // nothing until `start`, then the bounces of the table, from 1 to 1 - level, then 1; the mean with the output before takes the harshest
+    // off
     start = _nthOf(tt.starts, c) % (128 - burst);
     raw = ba.if(i < start, 0, ba.if(i < start + burst, 1 - level * tt.bounce(c, max(0, i - start)), 1));
   };
@@ -287,7 +303,9 @@ organ = environment {
   closing(c) = shape(attack, bouncing(c, click, shortest + _nthOf(tt.bursts, c) % (longest - shortest)), c);
   opening(c) = shape(release, bouncing(c, clickOff, 8 + _nthOf(tt.bursts, c) % 32), c);
 
+  // One wheel, in three lanes: straight to the swell, to the scanner, to the percussion. Its phase only turns while it is heard.
   wheel(w) = par(lane, 3, level(lane) * turning) with {
+    // `on`: a key that is down needs this wheel, or one of its neighbours; `left`: the same, in the fragment before
     on = _held(around(touched, 1, compartment > 0, strip > 0, w) > 0);
     left = _was(on);
     phase = frequency(w) / ma.SR * (on | left) : mem : (+ : _frac) ~ _;
@@ -301,6 +319,7 @@ organ = environment {
 
   // ---- The percussion
   strike = loop ~ _ with {
+    // The percussion starts again only when no key was down in the fragment before: it is not heard in a legato
     loop(e) = ba.if(_tick & (_was(_held(sum(k, 61, key(0, k)))) == 0), percussionLevel * full, e * decay);
     full = ba.if(soft > 0, softLevel, normalLevel);
     decay = exp(log(0.001 / full) / (ma.SR * ba.if(fast > 0, fastDecay, slowDecay)));
@@ -310,6 +329,7 @@ organ = environment {
   crowded(n) = ba.db2linear(_pick((0, 0, -1.1598, -2.0291, -2.4987, -2.9952, -3.5218, -4.0823, -4.6815, -4.9975, -4.9998, -5 - (n - 11) * 4 / 116), min(n, 11)));
   crowd = _held(crowded(sum(k, 61, key(0, k) + key(1, k)) + sum(k, 32, key(2, k))) - 1) <: _mix(_was, _, _ramp) + 1;
 
+  // the percussion goes through a difference of two samples, that takes its bass away
   sound = generator : _, scanner(scannerRate, _pick((depth(0), depth(1), depth(2)), vibrato / 2), int(vibrato) % 2), (_ <: _old(1) - _ : *(strike)) :> *(crowd) * gain with {
     gain = 0.07 * swell * ba.if(percussion > 0, ba.if(soft > 0, 1, 0.60512), 1) : si.smooth(1 - 156.825 / ma.SR);
   };
@@ -377,15 +397,20 @@ overdrive(character, input, output, x) = (drive ~ @(_ratio - 1)) : filtered : *(
   pushed = _glide(10, input) * x;
   // The supply sags under a loud sound
   bias = 0.5347 - 0.0094 * (abs(pushed) : _again(\(back, new).(0.991 * back + new)));
+  // so that `bent` gives 0 for 0, wherever the bias is
   norm = 1 - 1 / (1 + bias * bias);
   drive(back) = (pushed : _dot(tt.before)) + 0.6214 * back : lifted : bent : settled;
+  // Two filters of one pole, that `character` moves. `lifted` gives more bass before the bend: 3 dB at 0 Hz for a pole of 0.5821, 60 dB for
+  // 0.999. `settled`, after it, is a high pass: the nearer to 1 its pole is, the more bass it keeps.
   lifted(u) = u - (stored : _old(1)) with { stored = u : _again(\(back, new).(first * back + new)); };
+  // the curve of the tube: straight in the middle, flat at both ends
   bent(u) = ba.if(u < 0, rounded(u - bias) - 1 + norm, 1 - norm - rounded(u + bias)) with { rounded(v) = 1 / (1 + v * v); };
   settled(v) = stored - (stored : _old(1)) with { stored = v : _again(\(back, new).(second * back + new)); };
   far = 0.999;
   close = 0.5821;
   first = _glide(10, ba.if(character < 32, close, _mix(close, far, min(1, (character - 32) / 31))));
   second = _glide(10, ba.if(character < 32, _mix(far, close, character / 31), _mix(close, far, max(0, (character - 64) / 63))));
+  // a symmetrical filter of 31 samples; but for the middle one, it only has one coefficient in two, the others are 0
   filtered = _ <: _old(16) * _nth(0, tt.after), sum(j, 8, (_old(15 - 2 * j) + _old(17 + 2 * j)) * _nth(j + 1, tt.after)) :> _;
 };
 
@@ -414,6 +439,8 @@ overdrive(character, input, output, x) = (drive ~ @(_ratio - 1)) : filtered : *(
 //--------------------------------------------------------------------------------------------
 declare reverb license "GPL-3.0-or-later";
 reverb(mix, input, x) = _mix(x, late, _glide(10, mix)) with {
+  // The reverberation of Schroeder: four combs side by side, then three all-pass filters, and a little of the output that comes back. The
+  // lengths are numbers of samples at 22050 Hz.
   late = (x * _glide(10, input) + _ * -0.015 : rooms) ~ _ : *(0.5) : _again(\(back, new).(new + 0.5 * back));
   rooms = _ <: sum(i, 4, comb(length(_nth(i, (2999, 2331, 1893, 1097))))) : seq(i, 3, diffuser(length(_nth(i, (1051, 337, 113)))));
   length(n) = min(1 << 15, (int(n * ma.SR / 22050 + 0.01) | 1) + 1);   // 0.01: the same in single precision
@@ -453,6 +480,8 @@ reverb(mix, input, x) = _mix(x, late, _glide(10, mix)) with {
 //--------------------------------------------------------------------------------------------
 declare moving license "GPL-3.0-or-later";
 moving(n, d, x) = sum(k, 3, heard(near + k - 1)) with {
+  // The delay that counts is the one when the sound left: `guess`, then two readings of the past of d, find that moment. The three nearest
+  // samples are weighed by how far each one lands from now.
   at(k) = int(max(0, min(n - 1, k)));
   guess = d / max(0.5, 1 + d - d');  // where the sound that arrives now left from, if the speed has not changed since
   near = rint(d @ at(rint(d @ at(rint(guess)))));
@@ -507,6 +536,7 @@ moving(n, d, x) = sum(k, 3, heard(near + k - 1)) with {
 //--------------------------------------------------------------------------------------------
 declare rotary license "GPL-3.0-or-later";
 rotary = environment {
+  // The two rotors: a speed (0 stop, 1 slow, 2 fast), turns per minute, seconds, the place where a brake stops them
   horn = 1;
   drum = 1;
   hornSlow = 40.32;
@@ -520,6 +550,7 @@ rotary = environment {
   hornBrake = 0;
   drumBrake = 0;
 
+  // The cabinet and its microphones: ratios, cm, degrees, then filters (type, Hz, Q, dB)
   hornLevel = 0.7;
   leak = 0.15;
   hornWidth = 0;
@@ -541,10 +572,14 @@ rotary = environment {
     perMinute(x) = x / 60 / ma.SR;
     target = perMinute(_pick((0, slow, fast), speed));
     turn(kept, moving, before) = ba.if(_tick, next, kept), ba.if(_tick, driven, moving), ba.if(_tick, now, before), now with {
+      // `kept`: the speed; `moving`: the one of this fragment; `before`: the angle at its start. All in turns, and turns per sample.
       now = _frac(before + moving * ba.if(_tick, _fragment, _clock));
+      // the speed that would bring it to its place in one fragment; `there`: it is there, or almost
       ahead = _frac(1 + stop - now) / _fragment;
       there = abs(now - stop) < 2 / turns;
       braking = (brake > 0) & (target == 0) & (kept > 0) & (kept < perMinute(held));
+      // Without a brake, the speed goes to its target along an exponential. With it, once it is under `held` turns per minute, it slows
+      // down no more, and turns at 3 at least, until it is at its place.
       eased = kept + (1 - exp(0 - _fragment / ma.SR / ba.if(kept < target, faster, slower))) * (target - kept);
       slowed = ba.if(there, 0, ba.if(kept > ahead, ahead, max(kept, perMinute(3))));
       moved = ba.if(braking, slowed, eased);
@@ -557,6 +592,7 @@ rotary = environment {
 
   // The way from the mouth of a rotor to the microphone, in samples, for an angle from 0 to 1
   samples(cm) = _glide(50, cm / 100 / 340 * ma.SR);
+  // two sides of a triangle, from the axis to the microphone and to the mouth, and the angle between them: the third side is the way
   way(radius, height, p) = sqrt(max(0, m * m + z * z + r * r - 2 * r * sqrt(m * m + z * z) * _sine(_frac(p + 0.25 + atan2(z, m) / (2 * ma.PI) + 1)))) with {
     m = samples(distance);
     z = samples(height);
@@ -570,9 +606,11 @@ rotary = environment {
   isBack(i) = (i == 1) | (i == 2) | (i == 5);
 
   hornWay(i, x) = moving(LONGEST, longer(i, (12, 18, 53, 50, 106, 116), hornRadius) + ba.if(isBack(i), way(hornRadius, hornHeight, backwards(p)) - samples(hornSide), way(hornRadius, hornHeight, p) + samples(hornSide)), radiated) with {
+    // where the horn looks, for this way out; the microphones can be nearer to each other than half a turn
     p = hornAngle + phase(i) + select2(i % 2, 0, 1) + select2(i % 2, 1, -1) * (1 - _glide(50, angle) / 180) / 4;
     place = int(rint(p * turns)) & (turns - 1);
     heard = select2(isBack(i), turns - 1 - place, place);
+    // a horn does not send the same sound to all sides: a filter of five coefficients for each angle
     radiated = x <: sum(k, 5, _old(k) * tt.radiation(k, heard));
   };
   drumWay(i, x) = moving(LONGEST, longer(i, (36, 39, 79, 86, 123, 116), drumRadius) + way(drumRadius, 0, ba.if(isBack(i), backwards(p), p)), x) with { p = drumAngle + phase(i); };
