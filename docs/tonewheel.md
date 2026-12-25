@@ -62,7 +62,7 @@ the instrument: replace the ones to change between brackets.
 
 #### Usage
 
-```
+```faust
 organ.sound : _
 ```
 
@@ -102,7 +102,7 @@ The instrument:
 
 #### Test
 
-```
+```faust
 tw = library("tonewheel.lib");
 os = library("oscillators.lib");
 organ_test = tw.organ[
@@ -113,7 +113,7 @@ organ_test = tw.organ[
 
 #### Example
 
-```
+```faust
 tw = library("tonewheel.lib");
 ba = library("basics.lib");
 // One octave of the upper manual, with the keys of a MIDI keyboard
@@ -140,7 +140,7 @@ The scanner of the vibrato: a delay that gets longer and shorter, along a sine. 
 
 #### Usage
 
-```
+```faust
 _ : scanner(rate, depth, chorus) : _
 ```
 
@@ -152,7 +152,7 @@ Where:
 
 #### Test
 
-```
+```faust
 tw = library("tonewheel.lib");
 os = library("oscillators.lib");
 scanner_test = os.osc(440) : tw.scanner(7.25, 9, 1);
@@ -171,7 +171,7 @@ loud sound, that is then bent sooner. A little of what it gives goes back to its
 
 #### Usage
 
-```
+```faust
 _ : overdrive(character, input, output) : _
 ```
 
@@ -183,7 +183,7 @@ Where:
 
 #### Test
 
-```
+```faust
 tw = library("tonewheel.lib");
 os = library("oscillators.lib");
 overdrive_test = 0.2 * os.osc(220) : tw.overdrive(0, 3.5675, 0.8795);
@@ -198,7 +198,7 @@ made them.
 
 #### Usage
 
-```
+```faust
 _ : reverb(mix, input) : _
 ```
 
@@ -209,7 +209,7 @@ Where:
 
 #### Test
 
-```
+```faust
 tw = library("tonewheel.lib");
 os = library("oscillators.lib");
 reverb_test = os.osc(440) * (os.lf_pulsetrain(2, 0.1) > 0) : tw.reverb(0.3, 0.1);
@@ -231,7 +231,7 @@ time when the sound arrives, and here it is the one of the time when it left.
 
 #### Usage
 
-```
+```faust
 _ : moving(n, d) : _
 ```
 
@@ -242,7 +242,7 @@ Where:
 
 #### Test
 
-```
+```faust
 tw = library("tonewheel.lib");
 os = library("oscillators.lib");
 moving_test = os.osc(440) : tw.moving(1024, 300 + 100 * os.osc(5));
@@ -262,7 +262,7 @@ horn turns: both the timbre and the pitch move. Each microphone hears it three t
 
 #### Usage
 
-```
+```faust
 _ : rotary.cabinet : _, _
 ```
 
@@ -283,7 +283,7 @@ _ : rotary.cabinet : _, _
 
 #### Test
 
-```
+```faust
 tw = library("tonewheel.lib");
 os = library("oscillators.lib");
 rotary_test = os.sawtooth(220) * 0.2 : tw.rotary[horn = 2; drum = 2;].cabinet;
@@ -291,7 +291,7 @@ rotary_test = os.sawtooth(220) * 0.2 : tw.rotary[horn = 2; drum = 2;].cabinet;
 
 #### Example
 
-```
+```faust
 tw = library("tonewheel.lib");
 speed = nentry("speed[style:menu{'stop':0;'slow':1;'fast':2}]", 1, 0, 2, 1);
 process = + : tw.rotary[horn = speed; drum = speed; distance = hslider("distance[unit:cm]", 42, 20, 100, 1);].cabinet;
