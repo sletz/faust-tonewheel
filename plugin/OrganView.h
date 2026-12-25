@@ -113,7 +113,7 @@ public:
     void OnMouseWheel(float x, float y, const IMouseMod &, float d) override {
         for (const auto &h : hits) if (!h.action && h.rect.Contains(x, y)) {
             const auto &p = *plug.GetParam(h.param);
-            const double small = std::max(p.GetStep() / p.GetRange(), .01), next = stepped(h.param, p.GetNormalized() + (d > 0 ? small : -small) * (h.travel < 0 ? -1 : 1));
+            const double notch = std::max(p.GetStep() / p.GetRange(), .01), next = stepped(h.param, p.GetNormalized() + (d > 0 ? notch : -notch) * (h.travel < 0 ? -1 : 1));
             choose(h.param, p.FromNormalized(next));
             return;
         }
