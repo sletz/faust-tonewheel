@@ -5,33 +5,35 @@
 	"compile_options": "-lang wasm -double",
 	"library_list": ["dsp/tonewheel.lib","/usr/local/share/faust/basics.lib","/usr/local/share/faust/maths.lib","/usr/local/share/faust/platform.lib","dsp/tonewheeltables.lib","/usr/local/share/faust/signals.lib","/usr/local/share/faust/routes.lib","/usr/local/share/faust/interpolators.lib"],
 	"include_pathnames": ["dsp","/usr/local/share/faust","/usr/share/faust"],
-	"size": 2469736,
+	"size": 2470168,
 	"inputs": 1,
 	"outputs": 2,
 	"sr_index": 0,
 	"meta": [ 
 		{ "author": "Grame, after setBfree and its JSFX port by chmaha" },
 		{ "basics.lib/name": "Faust Basic Element Library" },
-		{ "basics.lib/version": "1.23.10" },
+		{ "basics.lib/version": "1.25.0" },
 		{ "compile_options": "-lang wasm -double" },
 		{ "filename": "amplifier.dsp" },
 		{ "interpolators.lib/interpolate_linear:author": "Stéphane Letz" },
 		{ "interpolators.lib/interpolate_linear:licence": "MIT" },
 		{ "interpolators.lib/name": "Faust Interpolator Library" },
-		{ "interpolators.lib/version": "1.7.0" },
+		{ "interpolators.lib/version": "1.7.1" },
 		{ "license": "GPL-3.0-or-later" },
 		{ "maths.lib/author": "GRAME" },
 		{ "maths.lib/copyright": "GRAME" },
 		{ "maths.lib/license": "LicenseRef-LGPL-2.1-or-later-with-Faust-exception" },
 		{ "maths.lib/name": "Faust Math Library" },
-		{ "maths.lib/version": "2.9.6" },
+		{ "maths.lib/version": "2.9.9" },
 		{ "name": "Amplifier" },
 		{ "platform.lib/name": "Generic Platform Library" },
 		{ "platform.lib/version": "1.3.2" },
 		{ "routes.lib/name": "Faust Signal Routing Library" },
-		{ "routes.lib/version": "1.4.1" },
+		{ "routes.lib/version": "1.4.2" },
 		{ "signals.lib/name": "Faust Routing Library" },
-		{ "signals.lib/version": "1.8.3" },
+		{ "signals.lib/smoothFrom:author": "GRAME" },
+		{ "signals.lib/smoothFrom:license": "LicenseRef-LGPL-2.1-or-later-with-Faust-exception" },
+		{ "signals.lib/version": "1.9.0" },
 		{ "tonewheel.lib/author": "Grame, after setBfree by Fredrik Kilander, Robin Gareus, Ken Restivo and Will Panther and its JSFX port by chmaha" },
 		{ "tonewheel.lib/copyright": "Copyright (C) 2003-2004 Fredrik Kilander, 2008-2018 Robin Gareus, 2010 Ken Restivo, 2012 Will Panther (setBfree), 2026 chmaha (JSFX port), Grame (Faust port)" },
 		{ "tonewheel.lib/license": "GPL-3.0-or-later" },
@@ -76,7 +78,7 @@
 							"varname": "fHslider2",
 							"shortname": "Character",
 							"address": "/Amplifier/Sound/Character",
-							"index": 160,
+							"index": 168,
 							"meta": [
 								{ "2": "" }
 							],
@@ -107,7 +109,7 @@
 							"varname": "fEntry17",
 							"shortname": "Horn",
 							"address": "/Amplifier/Sound/Horn",
-							"index": 240,
+							"index": 192,
 							"meta": [
 								{ "4": "" },
 								{ "style": "menu{'Stop':0;'Slow':1;'Fast':2}" }
@@ -123,7 +125,7 @@
 							"varname": "fEntry32",
 							"shortname": "Drum",
 							"address": "/Amplifier/Sound/Drum",
-							"index": 336,
+							"index": 288,
 							"meta": [
 								{ "5": "" },
 								{ "style": "menu{'Stop':0;'Slow':1;'Fast':2}" }
@@ -150,7 +152,7 @@
 							"varname": "fHbargraph41",
 							"shortname": "Horn_Angle",
 							"address": "/Amplifier/Sound/Horn_Angle",
-							"index": 1216,
+							"index": 1056,
 							"meta": [
 								{ "7": "" },
 								{ "hidden": "1" }
@@ -164,7 +166,7 @@
 							"varname": "fHbargraph42",
 							"shortname": "Drum_Angle",
 							"address": "/Amplifier/Sound/Drum_Angle",
-							"index": 1256,
+							"index": 1096,
 							"meta": [
 								{ "8": "" },
 								{ "hidden": "1" }
@@ -194,7 +196,7 @@
 									"varname": "fHslider15",
 									"shortname": "Horn_Slow",
 									"address": "/Amplifier/Setup/Rotors/Horn_Slow",
-									"index": 248,
+									"index": 200,
 									"meta": [
 										{ "0": "" },
 										{ "unit": "rpm" }
@@ -210,7 +212,7 @@
 									"varname": "fHslider16",
 									"shortname": "Horn_Fast",
 									"address": "/Amplifier/Setup/Rotors/Horn_Fast",
-									"index": 256,
+									"index": 208,
 									"meta": [
 										{ "1": "" },
 										{ "unit": "rpm" }
@@ -226,7 +228,7 @@
 									"varname": "fHslider30",
 									"shortname": "Drum_Slow",
 									"address": "/Amplifier/Setup/Rotors/Drum_Slow",
-									"index": 344,
+									"index": 296,
 									"meta": [
 										{ "2": "" },
 										{ "unit": "rpm" }
@@ -242,7 +244,7 @@
 									"varname": "fHslider31",
 									"shortname": "Drum_Fast",
 									"address": "/Amplifier/Setup/Rotors/Drum_Fast",
-									"index": 352,
+									"index": 304,
 									"meta": [
 										{ "3": "" },
 										{ "unit": "rpm" }
@@ -322,7 +324,7 @@
 									"varname": "fHslider18",
 									"shortname": "Horn_Brake",
 									"address": "/Amplifier/Setup/Rotors/Horn_Brake",
-									"index": 224,
+									"index": 176,
 									"meta": [
 										{ "8": "" }
 									],
@@ -337,7 +339,7 @@
 									"varname": "fHslider33",
 									"shortname": "Drum_Brake",
 									"address": "/Amplifier/Setup/Rotors/Drum_Brake",
-									"index": 328,
+									"index": 280,
 									"meta": [
 										{ "9": "" }
 									],
@@ -361,7 +363,7 @@
 									"varname": "fHslider26",
 									"shortname": "Horn_Level",
 									"address": "/Amplifier/Setup/Cabinet/Horn_Level",
-									"index": 304,
+									"index": 256,
 									"meta": [
 										{ "0": "" }
 									],
@@ -376,7 +378,7 @@
 									"varname": "fHslider27",
 									"shortname": "Leak",
 									"address": "/Amplifier/Setup/Cabinet/Leak",
-									"index": 312,
+									"index": 264,
 									"meta": [
 										{ "1": "" }
 									],
@@ -391,7 +393,7 @@
 									"varname": "fHslider28",
 									"shortname": "Horn_Width",
 									"address": "/Amplifier/Setup/Cabinet/Horn_Width",
-									"index": 120,
+									"index": 128,
 									"meta": [
 										{ "2": "" }
 									],
@@ -406,7 +408,7 @@
 									"varname": "fHslider40",
 									"shortname": "Drum_Width",
 									"address": "/Amplifier/Setup/Cabinet/Drum_Width",
-									"index": 144,
+									"index": 152,
 									"meta": [
 										{ "3": "" }
 									],
@@ -421,7 +423,7 @@
 									"varname": "fHslider22",
 									"shortname": "Horn_Radius",
 									"address": "/Amplifier/Setup/Cabinet/Horn_Radius",
-									"index": 272,
+									"index": 224,
 									"meta": [
 										{ "4": "" },
 										{ "unit": "cm" }
@@ -437,7 +439,7 @@
 									"varname": "fHslider29",
 									"shortname": "Drum_Radius",
 									"address": "/Amplifier/Setup/Cabinet/Drum_Radius",
-									"index": 320,
+									"index": 272,
 									"meta": [
 										{ "5": "" },
 										{ "unit": "cm" }
@@ -453,7 +455,7 @@
 									"varname": "fHslider25",
 									"shortname": "Horn_Side",
 									"address": "/Amplifier/Setup/Cabinet/Horn_Side",
-									"index": 296,
+									"index": 248,
 									"meta": [
 										{ "6": "" },
 										{ "unit": "cm" }
@@ -469,7 +471,7 @@
 									"varname": "fHslider24",
 									"shortname": "Horn_Height",
 									"address": "/Amplifier/Setup/Cabinet/Horn_Height",
-									"index": 288,
+									"index": 240,
 									"meta": [
 										{ "7": "" },
 										{ "unit": "cm" }
@@ -485,7 +487,7 @@
 									"varname": "fHslider23",
 									"shortname": "Mic_Distance",
 									"address": "/Amplifier/Setup/Cabinet/Mic_Distance",
-									"index": 280,
+									"index": 232,
 									"meta": [
 										{ "8": "" },
 										{ "unit": "cm" }
@@ -533,7 +535,7 @@
 											"varname": "fEntry36",
 											"shortname": "Filter_1_Type",
 											"address": "/Amplifier/Setup/Filters/Filter_1/Filter_1_Type",
-											"index": 368,
+											"index": 640,
 											"meta": [
 												{ "0": "" },
 												{ "style": "menu{'Low Pass':0;'High Pass':1;'Band Pass (skirt)':2;'Band Pass (peak)':3;'Notch':4;'All Pass':5;'Peaking':6;'Low Shelf':7;'High Shelf':8}" }
@@ -549,7 +551,7 @@
 											"varname": "fHslider37",
 											"shortname": "Filter_1_Frequency",
 											"address": "/Amplifier/Setup/Filters/Filter_1/Filter_1_Frequency",
-											"index": 360,
+											"index": 632,
 											"meta": [
 												{ "1": "" },
 												{ "unit": "Hz" }
@@ -565,7 +567,7 @@
 											"varname": "fHslider38",
 											"shortname": "Filter_1_Q",
 											"address": "/Amplifier/Setup/Filters/Filter_1/Filter_1_Q",
-											"index": 880,
+											"index": 656,
 											"meta": [
 												{ "2": "" }
 											],
@@ -580,7 +582,7 @@
 											"varname": "fHslider39",
 											"shortname": "Filter_1_Gain",
 											"address": "/Amplifier/Setup/Filters/Filter_1/Filter_1_Gain",
-											"index": 376,
+											"index": 648,
 											"meta": [
 												{ "3": "" },
 												{ "unit": "dB" }
@@ -605,7 +607,7 @@
 											"varname": "fEntry7",
 											"shortname": "Filter_2_Type",
 											"address": "/Amplifier/Setup/Filters/Filter_2/Filter_2_Type",
-											"index": 184,
+											"index": 672,
 											"meta": [
 												{ "0": "" },
 												{ "style": "menu{'Low Pass':0;'High Pass':1;'Band Pass (skirt)':2;'Band Pass (peak)':3;'Notch':4;'All Pass':5;'Peaking':6;'Low Shelf':7;'High Shelf':8}" }
@@ -621,7 +623,7 @@
 											"varname": "fHslider8",
 											"shortname": "Filter_2_Frequency",
 											"address": "/Amplifier/Setup/Filters/Filter_2/Filter_2_Frequency",
-											"index": 176,
+											"index": 664,
 											"meta": [
 												{ "1": "" },
 												{ "unit": "Hz" }
@@ -637,7 +639,7 @@
 											"varname": "fHslider9",
 											"shortname": "Filter_2_Q",
 											"address": "/Amplifier/Setup/Filters/Filter_2/Filter_2_Q",
-											"index": 888,
+											"index": 688,
 											"meta": [
 												{ "2": "" }
 											],
@@ -652,7 +654,7 @@
 											"varname": "fHslider10",
 											"shortname": "Filter_2_Gain",
 											"address": "/Amplifier/Setup/Filters/Filter_2/Filter_2_Gain",
-											"index": 192,
+											"index": 680,
 											"meta": [
 												{ "3": "" },
 												{ "unit": "dB" }
@@ -677,7 +679,7 @@
 											"varname": "fEntry11",
 											"shortname": "Filter_3_Type",
 											"address": "/Amplifier/Setup/Filters/Filter_3/Filter_3_Type",
-											"index": 208,
+											"index": 704,
 											"meta": [
 												{ "0": "" },
 												{ "style": "menu{'Low Pass':0;'High Pass':1;'Band Pass (skirt)':2;'Band Pass (peak)':3;'Notch':4;'All Pass':5;'Peaking':6;'Low Shelf':7;'High Shelf':8}" }
@@ -693,7 +695,7 @@
 											"varname": "fHslider12",
 											"shortname": "Filter_3_Frequency",
 											"address": "/Amplifier/Setup/Filters/Filter_3/Filter_3_Frequency",
-											"index": 200,
+											"index": 696,
 											"meta": [
 												{ "1": "" },
 												{ "unit": "Hz" }
@@ -709,7 +711,7 @@
 											"varname": "fHslider13",
 											"shortname": "Filter_3_Q",
 											"address": "/Amplifier/Setup/Filters/Filter_3/Filter_3_Q",
-											"index": 896,
+											"index": 720,
 											"meta": [
 												{ "2": "" }
 											],
@@ -724,7 +726,7 @@
 											"varname": "fHslider14",
 											"shortname": "Filter_3_Gain",
 											"address": "/Amplifier/Setup/Filters/Filter_3/Filter_3_Gain",
-											"index": 216,
+											"index": 712,
 											"meta": [
 												{ "3": "" },
 												{ "unit": "dB" }

@@ -41,7 +41,7 @@ help:
 	  '  make plugin-test   Load the CLAP and play it as a host does (macOS)' \
 	  '  make tables        Rewrite dsp/tonewheeltables.lib, web/programs.js and plugin/programs.h from the JSFX' '' \
 	  'DSPPORTS=DIR for parity and tables: a checkout of DSP-Ports-JSFX (default: downloaded to build/tonewheel-jsfx).' \
-	  'Needs faust-rs 0.10, faustprobe, Node 18; for make web wasm-opt (binaryen); for make cpp the headers of' \
+	  'Needs faust-rs 0.10, the Faust libraries 2.89, faustprobe, Node 18; for make web wasm-opt (binaryen); for make cpp the headers of' \
 	  'faust; for the plugin CMake and a C++20 compiler; for check-robust: python3 -m pip install faustcheck'
 
 check:

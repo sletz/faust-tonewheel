@@ -73,7 +73,7 @@ _old(n) = @(n * _ratio);           // n samples of 48 kHz ago
 _again(f) = f ~ @(_ratio - 1);     // a feedback of one sample of 48 kHz
 _seconds(n) = n / 48000 * ma.SR;   // n samples of 48 kHz, in samples
 // A knob that somebody turns, without a click. It starts at its place, and not at 0
-_glide(ms, x) = loop ~ _ with { loop(y) = ba.if(1', y + (1 - ba.tau2pole(ms / 1000)) * (x - y), x); };
+_glide(ms, x) = si.smoothFrom(x, ba.tau2pole(ms / 1000), x);
 
 _frac(x) = x - floor(x);
 _mix(a, b, t) = a + (b - a) * t;
